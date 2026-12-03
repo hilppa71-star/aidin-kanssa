@@ -108,12 +108,57 @@ content.innerHTML=`<h2>Tehtävät</h2><div class="card"><input id="newtask" plac
 }
 function addTask(){if(!newtask.value.trim())return;data.tasks.push({id:Date.now(),text:newtask.value.trim(),done:false});save();tasks()}
 function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();tasks()}
+function exportBackup(){
+const backup={version:1,app:'Äidin kanssa',exportedAt:new Date().toISOString(),data:data};
+const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.href=url;
+a.download='aidin-kanssa-varmuuskopio-'+new Date().toISOString().slice(0,10)+'.json';
+document.body.appendChild(a);
+a.click();
+a.remove();
+URL.revokeObjectURL(url);
+}
+function importBackup(input){
+const file=input.files[0];
+if(!file)return;
+const reader=new FileReader();
+reader.onload=()=>{
+try{
+const backup=JSON.parse(reader.result);
+if(!backup || backup.app!=='Äidin kanssa' || !backup.data ||
+!Array.isArray(backup.data.events) || !Array.isArray(backup.data.tasks)){
+throw new Error('Virheellinen varmuuskopio');
+}
+if(!confirm('Palautetaanko varmuuskopion tiedot? Nykyiset selaimeen tallennetut tiedot korvataan.')){
+input.value='';
+return;
+}
+data=backup.data;
+save();
+input.value='';
+alert('Varmuuskopio palautettu.');
+show('home');
+}catch(err){
+alert('Varmuuskopion lukeminen epäonnistui. Valitse Äidin kanssa -sovelluksesta tehty JSON-varmuuskopio.');
+input.value='';
+}
+};
+reader.readAsText(file);
+}
 function summary(){
 let total=data.events.reduce((a,e)=>a+mins(e),0), counts={};data.events.forEach(e=>e.activities.forEach(a=>counts[a]=(counts[a]||0)+1));
 let top=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
 content.innerHTML=`<h2>Yhteenveto</h2><div class="card"><div class="muted">Aikaa äidin kanssa</div><div class="stat">${fmt(total)}</div><p>${data.events.length} kirjattua tapahtumaa</p></div>
 <div class="card"><h2>Tehdyt asiat</h2>${top.map(x=>`<p>${x[0]} <b>${x[1]}</b></p>`).join('')||'<p class="muted">Ei vielä tietoja.</p>'}</div>
-<div class="card"><h2>Viimeisimmät tapahtumat</h2>${data.events.slice().sort((a,b)=>b.id-a.id).slice(0,8).map(e=>`<div class="event"><b>${e.person}</b> · ${e.date} · ${e.start||''}–${e.end||''}<br>${e.activities.join(', ')}</div>`).join('')||'<p class="muted">Ei tapahtumia.</p>'}</div>`;
+<div class="card"><h2>Viimeisimmät tapahtumat</h2>${data.events.slice().sort((a,b)=>b.id-a.id).slice(0,8).map(e=>`<div class="event"><b>${e.person}</b> · ${e.date} · ${e.start||''}–${e.end||''}<br>${e.activities.join(', ')}</div>`).join('')||'<p class="muted">Ei tapahtumia.</p>'}</div>
+<div class="card"><h2>Varmuuskopio</h2>
+<p class="muted">Tallenna Äidin kanssa -sovelluksen kirjaukset omalle tietokoneellesi. Varmuuskopio ei lähetä tietoja mihinkään.</p>
+<button class="primary" onclick="exportBackup()">💾 Varmuuskopioi tiedot</button>
+<p style="margin:12px 0 6px"><label for="backupFile" class="small" style="display:block;text-align:center;cursor:pointer">📥 Palauta varmuuskopio</label></p>
+<input id="backupFile" type="file" accept=".json,application/json" onchange="importBackup(this)" style="display:none">
+</div>`;
 }
 show('home');
 </script>
