@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Äidin kanssa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f4ef;color:#30343b;font-family:Arial,sans-serif}
+.app{max-width:760px;margin:auto;min-height:100vh;background:#fff;box-shadow:0 0 30px #0001}
+header{padding:24px 22px 14px;background:#eef5f3}h1{margin:0;color:#315b55;font-size:28px}
+main{padding:18px 20px 90px}.card{background:#fff;border:1px solid #e5e3df;border-radius:16px;padding:17px;margin:12px 0;box-shadow:0 3px 12px #0000000a}
+h2{font-size:20px;margin:6px 0 14px;color:#315b55}.muted{color:#777}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(760px,100%);display:flex;background:#fff;border-top:1px solid #ddd;padding:8px}
+.nav button{flex:1;border:0;background:none;padding:10px 3px;font-size:12px;color:#53605e}.nav button.active{color:#315b55;font-weight:bold}
+button.primary{width:100%;border:0;border-radius:14px;padding:15px;background:#527c74;color:white;font-size:16px}
+button.small{border:1px solid #cfd7d4;background:white;border-radius:10px;padding:8px 11px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #d9d6d1;border-radius:10px;margin:5px 0 12px;font-size:15px}
+.row{display:flex;gap:10px}.row>*{flex:1}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{padding:8px 10px;border:1px solid #d5ddd9;border-radius:18px;background:#fff}.chip.on{background:#e2efeb;border-color:#86aaa1}
+.stat{font-size:27px;font-weight:bold;color:#315b55}.event{border-left:4px solid #9bb9b1;padding-left:12px;margin:12px 0}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#527c74;margin-right:5px}
+.hidden{display:none}.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.day{min-height:54px;border:1px solid #eee;border-radius:8px;padding:6px;background:#fff}.day.has{background:#edf5f2}.day.sel{outline:2px solid #527c74}.weekday{font-size:11px;color:#777;text-align:center;padding:5px}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>Äidin kanssa</h1><div id="date" class="muted"></div></header>
+<main id="content"></main>
+<nav class="nav">
+<button onclick="show('home')" id="n-home">🏠<br>Etusivu</button>
+<button onclick="show('add')" id="n-add">＋<br>Kirjaa</button>
+<button onclick="show('diary')" id="n-diary">📖<br>Päiväkirja</button>
+<button onclick="show('tasks')" id="n-tasks">✓<br>Tehtävät</button>
+<button onclick="show('summary')" id="n-summary">📊<br>Yhteenveto</button>
+</nav>
+</div>
+<script>
+const KEY='aidin_kanssa_v1';
+let data=JSON.parse(localStorage.getItem(KEY)||'{"events":[],"tasks":[]}');
+let selectedDay=new Date().toISOString().slice(0,10);
+let selectedMonth=new Date();
+
+function save(){localStorage.setItem(KEY,JSON.stringify(data))}
+function fiDate(s){return new Date(s+'T12:00').toLocaleDateString('fi-FI',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+document.getElementById('date').textContent=fiDate(new Date().toISOString().slice(0,10));
+function mins(e){if(!e.start||!e.end)return 0;let [h,m]=e.start.split(':').map(Number),[h2,m2]=e.end.split(':').map(Number);let x=h*60+m,y=h2*60+m2;return y>=x?y-x:y+1440-x}
+function fmt(m){return Math.floor(m/60)+' h '+(m%60)+' min'}
+function show(page){
+document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));document.getElementById('n-'+page).classList.add('active');
+if(page==='home')home(); if(page==='add')add(); if(page==='diary')diary(); if(page==='tasks')tasks(); if(page==='summary')summary();
+}
+function home(){
+let today=new Date().toISOString().slice(0,10), es=data.events.filter(e=>e.date===today), total=es.reduce((a,e)=>a+mins(e),0), pending=data.tasks.filter(t=>!t.done);
+content.innerHTML=`<h2>Tänään äidin kanssa</h2><div class="card"><div class="muted">Yhteensä aikaa</div><div class="stat">${fmt(total)}</div><p>${es.length} kirjattua tapahtumaa</p></div>
+<div class="card"><h2>Tänään tehdyt asiat</h2>${es.length?es.map(e=>'<div class="event"><b>'+e.person+'</b> · '+e.start+'–'+e.end+'<br>'+e.activities.join(', ')+'</div>').join(''):'<p class="muted">Ei vielä kirjauksia tänään.</p>'}</div>
+<div class="card"><h2>Avoimet tehtävät</h2>${pending.slice(0,4).map(t=>'<p>○ '+t.text+'</p>').join('')||'<p class="muted">Ei avoimia tehtäviä.</p>'}</div>
+<button class="primary" onclick="show('add')">＋ Kirjaa aikaa äidin kanssa</button>`;
+}
+const acts=['Aamupala','Lääkkeet','Kaupassa käynti','Ulkoilu','Siivous','Pyykit','Lääkärissä / terveydenhoito','Asioiden hoitaminen','Seurustelu','Muu'];
+function add(){
+let d=new Date().toISOString().slice(0,10);
+content.innerHTML=`<h2>Kirjaa tapahtuma</h2><div class="card">
+<label>Kuka oli äidin kanssa?</label><select id="person"><option>Minä</option><option>Sisko</option></select>
+<label>Päivä</label><input id="d" type="date" value="${d}">
+<div class="row"><div><label>Alku</label><input id="start" type="time"></div><div><label>Loppu</label><input id="end" type="time"></div></div>
+<label>Tehdyt asiat</label><div class="chips">${acts.map(a=>`<button type="button" class="chip" onclick="this.classList.toggle('on')">${a}</button>`).join('')}</div>
+<label>Muistiinpano</label><textarea id="note" rows="4" placeholder="Mitä äidin kanssa tapahtui?"></textarea>
+<label>Äidin vointi</label><select id="well"><option>Hyvä</option><option>Tavallinen</option><option>Huolestuttava</option></select>
+<button class="primary" onclick="saveEvent()">Tallenna</button></div>`;
+}
+function saveEvent(){
+let selected=[...document.querySelectorAll('.chip.on')].map(x=>x.textContent);
+let e={id:Date.now(),person:person.value,date:d.value,start:start.value,end:end.value,activities:selected,note:note.value,well:well.value};
+data.events.push(e);save();selectedDay=e.date;show('diary');
+}
+function goToday(){
+  const today=new Date().toISOString().slice(0,10);
+  selectedDay=today;
+  selectedMonth=new Date();
+  diary();
+}
+function diary(){
+let y=selectedMonth.getFullYear(),m=selectedMonth.getMonth(), first=new Date(y,m,1), last=new Date(y,m+1,0), offset=(first.getDay()+6)%7;
+let cells=['Ma','Ti','Ke','To','Pe','La','Su'].map(x=>`<div class="weekday">${x}</div>`).join('');
+for(let i=0;i<offset;i++)cells+='<div></div>';
+for(let n=1;n<=last.getDate();n++){let ds=`${y}-${String(m+1).padStart(2,'0')}-${String(n).padStart(2,'0')}`, es=data.events.filter(e=>e.date===ds), total=es.reduce((a,e)=>a+mins(e),0);cells+=`<button class="day ${es.length?'has':''} ${ds===selectedDay?'sel':''}" aria-label="${n}. päivä, ${es.length} kirjausta" onclick="selectedDay='${ds}';diary()"><b>${n}</b>${es.length?'<br><span class="dot"></span>'+fmt(total):''}</button>`}
+let dayEs=data.events.filter(e=>e.date===selectedDay).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+content.innerHTML=`<div class="row">
+<button class="small" onclick="selectedMonth.setMonth(selectedMonth.getMonth()-1);diary()">‹</button>
+<h2 style="flex:1;text-align:center">${first.toLocaleDateString('fi-FI',{month:'long',year:'numeric'})}</h2>
+<button class="small" onclick="selectedMonth.setMonth(selectedMonth.getMonth()+1);diary()">›</button>
+</div>
+<button class="small" style="width:100%;margin-bottom:10px" onclick="goToday()">Tänään</button>
+<p class="muted" style="margin:0 0 10px">Napauta päivää nähdäksesi kaikki sen kirjaukset.</p><div class="calendar">${cells}</div>
+<div class="card">
+<h2>${fiDate(selectedDay)}</h2>
+${dayEs.length ? dayEs.map(e=>`
+<div class="event">
+<b>${e.person}</b> · ${e.start||'—'}–${e.end||'—'} · ${fmt(mins(e))}
+<br>${e.activities.join(', ')||'Ei valittuja toimia'}
+${e.note?'<br>'+e.note:''}
+<br><span class="muted">Vointi: ${e.well}</span>
+</div>`).join('') : '<p class="muted">Tälle päivälle ei ole vielä kirjauksia.</p>'}
+</div>`;
+}
+function tasks(){
+content.innerHTML=`<h2>Tehtävät</h2><div class="card"><input id="newtask" placeholder="Lisää uusi tehtävä"><button class="primary" onclick="addTask()">Lisää tehtävä</button></div>
+<div class="card"><h2>Avoimet</h2>${data.tasks.filter(t=>!t.done).map(t=>`<p><button class="small" onclick="toggleTask(${t.id})">○</button> ${t.text}</p>`).join('')||'<p class="muted">Ei avoimia tehtäviä.</p>'}</div>
+<div class="card"><h2>Valmiit</h2>${data.tasks.filter(t=>t.done).map(t=>`<p><button class="small" onclick="toggleTask(${t.id})">✓</button> <s>${t.text}</s></p>`).join('')||'<p class="muted">Ei valmiita tehtäviä.</p>'}</div>`;
+}
+function addTask(){if(!newtask.value.trim())return;data.tasks.push({id:Date.now(),text:newtask.value.trim(),done:false});save();tasks()}
+function toggleTask(id){let t=data.tasks.find(x=>x.id===id);t.done=!t.done;save();tasks()}
+function summary(){
+let total=data.events.reduce((a,e)=>a+mins(e),0), counts={};data.events.forEach(e=>e.activities.forEach(a=>counts[a]=(counts[a]||0)+1));
+let top=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+content.innerHTML=`<h2>Yhteenveto</h2><div class="card"><div class="muted">Aikaa äidin kanssa</div><div class="stat">${fmt(total)}</div><p>${data.events.length} kirjattua tapahtumaa</p></div>
+<div class="card"><h2>Tehdyt asiat</h2>${top.map(x=>`<p>${x[0]} <b>${x[1]}</b></p>`).join('')||'<p class="muted">Ei vielä tietoja.</p>'}</div>
+<div class="card"><h2>Viimeisimmät tapahtumat</h2>${data.events.slice().sort((a,b)=>b.id-a.id).slice(0,8).map(e=>`<div class="event"><b>${e.person}</b> · ${e.date} · ${e.start||''}–${e.end||''}<br>${e.activities.join(', ')}</div>`).join('')||'<p class="muted">Ei tapahtumia.</p>'}</div>`;
+}
+show('home');
+</script>
+</body></html>
